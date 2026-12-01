@@ -1,6 +1,27 @@
 import type { SpecFinishEvent } from '@jc68124/test-results-dashboard-core';
 
 const MAX_CHUNK_BYTES = 1_000_000;
+// D1 limits a string or row to 2 MB. Leave room for the other columns and row overhead.
+const MAX_ERROR_BYTES = 1_900_000;
+const TRUNCATION_MARKER = '\n[Error message truncated]';
+
+export function truncateErrorMessage(message: string | undefined): string | undefined {
+	if (message === undefined || message.length * 3 <= MAX_ERROR_BYTES) {
+		return message;
+	}
+
+	// Encode into a bounded buffer rather than allocating a copy of an arbitrarily large error.
+	const encoder = new TextEncoder();
+	const buffer = new Uint8Array(MAX_ERROR_BYTES);
+	if (encoder.encodeInto(message, buffer).read === message.length) {
+		return message;
+	}
+
+	// encodeInto never splits a Unicode code point; read counts UTF-16 code units.
+	const markerBytes = encoder.encode(TRUNCATION_MARKER).byteLength;
+	const { read } = encoder.encodeInto(message, buffer.subarray(0, MAX_ERROR_BYTES - markerBytes));
+	return message.slice(0, read) + TRUNCATION_MARKER;
+}
 
 export async function replaceSpecTests(d1: D1Database, specId: number, tests: SpecFinishEvent['payload']['tests']) {
 	// A retry can overlap a request whose response was lost. Keep the deletion and all
@@ -66,7 +87,8 @@ function* chunkTests(tests: SpecFinishEvent['payload']['tests']): Iterable<TestC
 	let bytes = 2;
 	let chunk: string[] = [];
 
-	for (const { title, status, duration, displayError, attempts } of tests) {
+	for (const { title, status, duration, displayError: originalError, attempts } of tests) {
+		const displayError = truncateErrorMessage(originalError);
 		const json = JSON.stringify({ title, status, duration, displayError, attempts });
 		const size = encoder.encode(json).byteLength + 1;
 
