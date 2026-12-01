@@ -1,5 +1,7 @@
 import type { SpecFinishEvent } from '@jc68124/test-results-dashboard-core';
 
+const MAX_CHUNK_BYTES = 1_000_000;
+
 export async function replaceSpecTests(d1: D1Database, specId: number, tests: SpecFinishEvent['payload']['tests']) {
 	// A retry can overlap a request whose response was lost. Keep the deletion and all
 	// inserts in one atomic D1 batch so two deliveries cannot interleave their test rows.
@@ -10,10 +12,10 @@ export async function replaceSpecTests(d1: D1Database, specId: number, tests: Sp
 		batch.push(d1.prepare(`
 			INSERT INTO "SpecTest" ("specId", "status", "duration", "message")
 			SELECT ?, json_extract(value, '$.status'), COALESCE(json_extract(value, '$.duration'), 0),
-				json_extract(value, '$.displayError')
+				COALESCE(?, json_extract(value, '$.displayError'))
 			FROM json_each(?)
 			ORDER BY key
-		`).bind(specId, chunk.json));
+		`).bind(specId, chunk.displayError, chunk.json));
 
 		// Test IDs are assigned in input order. Match the rows created for this chunk
 		// to the original arrays; the batch prevents any concurrent writes to this spec.
@@ -39,12 +41,12 @@ export async function replaceSpecTests(d1: D1Database, specId: number, tests: Sp
 				SELECT test_rows.id,
 					COALESCE(json_extract(attempt.value, '$.state'), json_extract(test.value, '$.status')),
 					CASE WHEN json_extract(attempt.value, '$.state') = 'failed'
-						THEN json_extract(test.value, '$.displayError') END
+						THEN COALESCE(?, json_extract(test.value, '$.displayError')) END
 				FROM test_rows
 				JOIN json_each(?) AS test ON test.key = test_rows.position
 				JOIN json_each(test.value, '$.attempts') AS attempt
 				ORDER BY test_rows.position, attempt.key
-			`).bind(specId, chunk.count, offset, chunk.json),
+			`).bind(specId, chunk.count, offset, chunk.displayError, chunk.json),
 		);
 		offset += chunk.count;
 	}
@@ -52,8 +54,14 @@ export async function replaceSpecTests(d1: D1Database, specId: number, tests: Sp
 	await d1.batch(batch);
 }
 
-function* chunkTests(tests: SpecFinishEvent['payload']['tests']) {
-	// Keep bound JSON values under D1's 2 MB limit, including UTF-8 error messages.
+type TestChunk = {
+	json: string;
+	count: number;
+	displayError: string | null;
+};
+
+function* chunkTests(tests: SpecFinishEvent['payload']['tests']): Iterable<TestChunk> {
+	// Use UTF-8 byte counts to keep ordinary JSON parameters below D1's limit.
 	const encoder = new TextEncoder();
 	let bytes = 2;
 	let chunk: string[] = [];
@@ -62,10 +70,21 @@ function* chunkTests(tests: SpecFinishEvent['payload']['tests']) {
 		const json = JSON.stringify({ title, status, duration, displayError, attempts });
 		const size = encoder.encode(json).byteLength + 1;
 
-		if (chunk.length && bytes + size > 1_000_000) {
-			yield { json: `[${chunk.join(',')}]`, count: chunk.length };
+		if (chunk.length && bytes + size > MAX_CHUNK_BYTES) {
+			yield { json: `[${chunk.join(',')}]`, count: chunk.length, displayError: null };
 			chunk = [];
 			bytes = 2;
+		}
+
+		if (displayError !== undefined && 2 + size > MAX_CHUNK_BYTES) {
+			// An error can fit in a database row while JSON escaping makes it too large
+			// for a SQL parameter. Bind the original error separately for this test.
+			yield {
+				json: JSON.stringify([{ title, status, duration, attempts }]),
+				count: 1,
+				displayError,
+			};
+			continue;
 		}
 
 		chunk.push(json);
@@ -73,6 +92,6 @@ function* chunkTests(tests: SpecFinishEvent['payload']['tests']) {
 	}
 
 	if (chunk.length) {
-		yield { json: `[${chunk.join(',')}]`, count: chunk.length };
+		yield { json: `[${chunk.join(',')}]`, count: chunk.length, displayError: null };
 	}
 }

@@ -74,6 +74,17 @@ export class DeliveryQueue {
                     return;
                 }
 
+                if (event.type === 'spec:finish' && isSpecRejection(error)) {
+                    const { relative, name } = event.payload.spec;
+                    console.warn(
+                        `[cypress-reporter] Run ${this.runId}: spec ${JSON.stringify(relative ?? name)} was not reported. ${error.message}.`,
+                    );
+                    this.events.shift();
+                    this.lastFailure = undefined;
+                    backoffMs = 500;
+                    continue;
+                }
+
                 const wasHealthy = !this.lastFailure;
                 this.lastFailure = `${event.type}: ${describeFailure(error)}`;
 
@@ -102,6 +113,11 @@ export class DeliveryQueue {
             this.lastFailure = undefined;
         }
     }
+}
+
+function isSpecRejection(error: unknown): error is DeliveryHttpError {
+    // These responses reject the payload itself. Credential or endpoint errors still block the run.
+    return error instanceof DeliveryHttpError && [400, 413, 422].includes(error.status);
 }
 
 function isRetryable(error: unknown): boolean {

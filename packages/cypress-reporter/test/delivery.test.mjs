@@ -64,6 +64,29 @@ test('reports rejected credentials without retrying or sending dependent events'
     assert.match(warn.mock.calls[0].arguments[0], /3 unsent events?.*HTTP 401/);
 });
 
+test('reports later specs and finishes the run when a spec payload is rejected', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    const events = [];
+    const rejected = { ...spec, spec: { name: 'oversized.cy.ts' } };
+
+    t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+        const { event } = JSON.parse(body);
+        const name = event.payload.spec?.name;
+        events.push(name ?? event.type);
+        return new Response(null, { status: name === rejected.spec.name ? 413 : 200 });
+    });
+
+    const hooks = registerReporter();
+    hooks.get('before:run')(details);
+    hooks.get('after:spec')(rejected.spec, rejected);
+    hooks.get('after:spec')(spec.spec, spec);
+    await hooks.get('after:run')({ runs: [rejected, spec] });
+
+    assert.deepEqual(events, ['run:start', 'oversized.cy.ts', 'login.cy.ts', 'run:finish']);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.match(warn.mock.calls[0].arguments[0], /oversized\.cy\.ts.*HTTP 413/);
+});
+
 test('ends the final flush when the retry delay exceeds its budget', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const warn = t.mock.method(console, 'warn', () => {});

@@ -20,12 +20,22 @@ test('replayed specs replace tests and keep titles and attempts associated acros
         INSERT INTO "Run" ("id", "publicId", "projectId", "framework", "frameworkVersion", "browser", "browserVersion", "os", "startedAt", "updatedAt")
             VALUES (1, 'r', 1, 'cypress', '16', 'chrome', '1', 'linux', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
         INSERT INTO "Spec" ("id", "runId", "filename", "tests", "passed", "failed", "pending", "skipped", "duration", "startedAt", "endedAt")
-            VALUES (1, 1, 'login.cy.ts', 2, 1, 1, 0, 0, 100, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+            VALUES (1, 1, 'login.cy.ts', 3, 1, 2, 0, 0, 100, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
     `);
 
     const d1 = {
         prepare(sql) {
-            return { bind: (...values) => () => db.prepare(sql).run(...values) };
+            return {
+                bind(...values) {
+                    // SQLite itself permits parameters larger than the deployed D1 limit.
+                    for (const value of values) {
+                        if (typeof value === 'string') {
+                            assert.ok(Buffer.byteLength(value) <= 2_000_000, 'D1 string limit exceeded');
+                        }
+                    }
+                    return () => db.prepare(sql).run(...values);
+                },
+            };
         },
         async batch(statements) {
             db.exec('BEGIN');
@@ -41,6 +51,7 @@ test('replayed specs replace tests and keep titles and attempts associated acros
 
     // Two large messages force the titles and attempts to be attached across JSON chunks.
     const message = 'é'.repeat(280_000);
+    const escapedMessage = '\\'.repeat(1_050_000);
     const tests = [
         {
             title: ['Login', 'signs in'],
@@ -48,6 +59,12 @@ test('replayed specs replace tests and keep titles and attempts associated acros
             duration: 60,
             displayError: message,
             attempts: [{ state: 'failed' }, { state: 'passed' }],
+        },
+        {
+            title: ['Login', 'records a large error'],
+            status: 'failed',
+            displayError: escapedMessage,
+            attempts: [{ state: 'failed' }],
         },
         {
             title: ['Login', 'rejects invalid user'],
@@ -70,7 +87,17 @@ test('replayed specs replace tests and keep titles and attempts associated acros
     assert.deepEqual(rows, [
         ['passed', 60, 'signs in', 'failed', 1],
         ['passed', 60, 'signs in', 'passed', 0],
+        ['failed', 0, 'records a large error', 'failed', 1],
         ['failed', 0, 'rejects invalid user', 'failed', 1],
     ]);
+    const largeError = db.prepare(`
+        SELECT t.message AS testError, a.message AS attemptError
+        FROM "SpecTest" t
+        JOIN "SpecTestTitlePart" title ON title."specTestId" = t.id AND title.position = 1
+        JOIN "SpecTestAttempt" a ON a."specTestId" = t.id
+        WHERE title.value = 'records a large error'
+    `).get();
+    assert.ok(largeError.testError === escapedMessage, 'test error is preserved');
+    assert.ok(largeError.attemptError === escapedMessage, 'attempt error is preserved');
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
