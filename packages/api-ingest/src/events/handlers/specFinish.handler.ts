@@ -5,6 +5,7 @@ import {
 	type SpecFinishEvent,
 } from '@jc68124/test-results-dashboard-core';
 import type { AppCtx } from '../../types';
+import { replaceSpecTests } from '../../services/specTests';
 
 export async function handleSpecFinish<TD1Binding extends string>(
 	ctx: AppCtx<TD1Binding>,
@@ -73,47 +74,7 @@ export async function handleSpecFinish<TD1Binding extends string>(
 		},
 	});
 
-	await db.specTest.deleteMany({
-		where: {
-			specId: spec.id,
-		},
-	});
-
-	for (const test of event.payload.tests) {
-		const specTest = await db.specTest.create({
-			data: {
-				specId: spec.id,
-				titleParts: {
-					createMany: {
-						data: test.title.map((value, position) => ({
-							position,
-							value,
-						})),
-					},
-				},
-				status: test.status,
-				duration: test.duration ?? 0,
-				message: test.displayError,
-			},
-			select: {
-				id: true,
-			},
-		});
-
-		if (!test.attempts?.length) {
-			continue;
-		}
-
-		await db.specTestAttempt.createMany({
-			data: test.attempts.map((attempt) => ({
-				specTestId: specTest.id,
-				status: attempt.state ?? test.status,
-				message: attempt.state === 'failed'
-					? test.displayError
-					: undefined,
-			})),
-		});
-	}
+	await replaceSpecTests(ctx.d1, spec.id, event.payload.tests);
 
 	await db.run.updateMany({
 		where: {

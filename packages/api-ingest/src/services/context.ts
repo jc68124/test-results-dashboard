@@ -16,6 +16,7 @@ export function createAppContext<const TD1Binding extends string>(
 
 	return {
 		cfg,
+		d1,
 		db: getPrismaClient(d1),
 	};
 }
