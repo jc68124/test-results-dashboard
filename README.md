@@ -120,4 +120,4 @@ Set these variables in your shell or CI environment:
 
 Run `pnpm exec cypress run`, then open the project's run list to view results. Runs update as specs finish, and each test retains its status, duration, and available error details.
 
-The reporter collects Git metadata automatically. Optional settings include `runName`, `runAttributes`, and `debug: true` for diagnosing reporting errors. Reporting failures do not fail the Cypress run.
+The reporter collects Git metadata automatically. Optional settings include `runName`, `runAttributes`, and `debug: true` for diagnosing reporting errors. The reporter retries temporary delivery failures in order, then waits up to 30 seconds at the end of the run. It warns if events remain unsent without failing Cypress. Queued events are held in memory and are lost when Cypress exits.

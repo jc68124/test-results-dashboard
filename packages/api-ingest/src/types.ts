@@ -9,6 +9,7 @@ export type Config<TD1Binding extends string> = {
 export type AppCtx<TD1Binding extends string> = {
 	cfg: Config<TD1Binding>;
 	db: PrismaClient;
+	d1: D1Database;
 };
 
 export type HonoEnv<TD1Binding extends string> = {

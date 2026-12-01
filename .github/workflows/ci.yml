@@ -21,6 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
       - uses: pnpm/action-setup@v6
         with:
           cache: true
@@ -28,3 +32,5 @@ jobs:
       - run: pnpm install
 
       - run: pnpm run build
+
+      - run: pnpm --filter @jc68124/test-results-dashboard-cypress-reporter --filter @jc68124/test-results-dashboard-api-ingest run test

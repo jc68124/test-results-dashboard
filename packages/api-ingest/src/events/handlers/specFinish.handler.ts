@@ -5,6 +5,7 @@ import {
 	type SpecFinishEvent,
 } from '@jc68124/test-results-dashboard-core';
 import type { AppCtx } from '../../types';
+import { replaceSpecTests, truncateErrorMessage } from '../../services/specTests.js';
 
 export async function handleSpecFinish<TD1Binding extends string>(
 	ctx: AppCtx<TD1Binding>,
@@ -34,6 +35,7 @@ export async function handleSpecFinish<TD1Binding extends string>(
 	}
 
 	const filename = getSpecFilename(event.payload.spec);
+	const message = getSpecMessage(event);
 
 	const spec = await db.spec.upsert({
 		where: {
@@ -54,7 +56,7 @@ export async function handleSpecFinish<TD1Binding extends string>(
 			startedAt: new Date(event.payload.spec.startedAt),
 			endedAt: new Date(event.payload.spec.endedAt),
 			status: getSpecStatus(event),
-			message: getSpecMessage(event),
+			message,
 		},
 		update: {
 			tests: event.payload.spec.tests,
@@ -66,54 +68,14 @@ export async function handleSpecFinish<TD1Binding extends string>(
 			startedAt: new Date(event.payload.spec.startedAt),
 			endedAt: new Date(event.payload.spec.endedAt),
 			status: getSpecStatus(event),
-			message: getSpecMessage(event),
+			message,
 		},
 		select: {
 			id: true,
 		},
 	});
 
-	await db.specTest.deleteMany({
-		where: {
-			specId: spec.id,
-		},
-	});
-
-	for (const test of event.payload.tests) {
-		const specTest = await db.specTest.create({
-			data: {
-				specId: spec.id,
-				titleParts: {
-					createMany: {
-						data: test.title.map((value, position) => ({
-							position,
-							value,
-						})),
-					},
-				},
-				status: test.status,
-				duration: test.duration ?? 0,
-				message: test.displayError,
-			},
-			select: {
-				id: true,
-			},
-		});
-
-		if (!test.attempts?.length) {
-			continue;
-		}
-
-		await db.specTestAttempt.createMany({
-			data: test.attempts.map((attempt) => ({
-				specTestId: specTest.id,
-				status: attempt.state ?? test.status,
-				message: attempt.state === 'failed'
-					? test.displayError
-					: undefined,
-			})),
-		});
-	}
+	await replaceSpecTests(ctx.d1, spec.id, event.payload.tests);
 
 	await db.run.updateMany({
 		where: {
@@ -149,5 +111,5 @@ function getSpecStatus(event: SpecFinishEvent): string {
 function getSpecMessage(event: SpecFinishEvent): string | undefined {
 	const firstFailedTest = event.payload.tests.find((test) => test.displayError);
 
-	return firstFailedTest?.displayError;
+	return truncateErrorMessage(firstFailedTest?.displayError);
 }

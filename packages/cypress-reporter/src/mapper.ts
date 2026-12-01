@@ -58,6 +58,7 @@ export function mapBeforeRun(
 		shardId: options.shardId,
 		group: details.group,
 		parallel: details.parallel,
+		startedAt: new Date().toISOString(),
 		attributes: normalizeRunAttributes(options),
 		browserName: details.browser?.name,
 		browserVersion: details.browser?.version,
