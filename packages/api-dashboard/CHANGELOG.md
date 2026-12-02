@@ -1,5 +1,11 @@
 # @jc68124/test-results-dashboard-api-dashboard
 
+## 0.0.4
+
+### Patch Changes
+
+- 1096b1d: Update dependencies
+
 ## 0.0.3
 
 ### Patch Changes
