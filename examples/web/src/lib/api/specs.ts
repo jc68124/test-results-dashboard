@@ -1,6 +1,8 @@
 import {
 	type FullSpec,
 	FullSpecSchema,
+	type SpecSummary,
+	SpecSummarySchema,
 	PaginatedApiMeta,
 	PaginatedApiSuccess,
 	SpecResultFilter,
@@ -32,5 +34,20 @@ export function getRunSpecs(
 			method: 'GET',
 			apiFetcher: options.apiFetcher,
 		}
+	);
+}
+
+export function getSpecSummaries(
+	projectPublicId: string,
+	runPublicId: string,
+	page: number,
+	failedOnly: boolean,
+): Promise<PaginatedApiSuccess<SpecSummary[]>> {
+	const params = new URLSearchParams({ view: 'summary', page: String(page), pageSize: '25' });
+	if (failedOnly) params.set('result', SpecResultFilter.Failed);
+
+	return apiRequest<SpecSummary[], PaginatedApiMeta>(
+		`/api/projects/${projectPublicId}/runs/${runPublicId}/specs?${params}`,
+		z.array(SpecSummarySchema),
 	);
 }

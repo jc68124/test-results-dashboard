@@ -3,6 +3,7 @@ model Run {
   publicId         String  @unique
   projectId        Int
   name             String?
+  failureMessage   String?
   framework        String
   frameworkVersion String
   browser          String

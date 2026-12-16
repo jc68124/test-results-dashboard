@@ -45,6 +45,7 @@ export const RunSchema = z.object({
 	publicId: z.string(),
 	projectId: z.number(),
 	name: z.string().nullable(),
+	failureMessage: z.string().nullish(),
 	framework: z.string(),
 	frameworkVersion: z.string(),
 	browser: z.string(),

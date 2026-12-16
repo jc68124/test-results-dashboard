@@ -80,3 +80,14 @@ test('custom run IDs work as a single URL segment', async () => {
     for (const id of ['build-812', 'ci_07.1', crypto.randomUUID()]) assert.equal(RunIdSchema.parse(id), id);
     for (const id of ['', '..', 'a/b', 'a?b', 'a#b', '%2F']) assert.equal(RunIdSchema.safeParse(id).success, false);
 });
+
+test('runner startup failures retain bounded diagnostics and guard terminal runs', async t => {
+    const { ctx } = createDatabase(t);
+    let update;
+    ctx.db.run.updateMany = async args => { update = args; };
+    await handleRunFinish(ctx, { payload: { runId: 'r', projectId: 'p', message: 'No specs found'.padEnd(6000) } });
+    assert.equal(update.data.status, 'failed');
+    assert.equal(update.data.failureMessage.length, 4096);
+    assert.equal(update.data.failureMessage.trim(), 'No specs found');
+    assert.deepEqual(update.where.status.in, ['running', 'timedOut']);
+});

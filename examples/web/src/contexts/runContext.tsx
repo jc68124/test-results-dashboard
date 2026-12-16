@@ -6,7 +6,8 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 
 type RunContextValue = {
 	run: RunWithStats;
-	refreshRun: () => Promise<void>;
+	refreshRun: (manual?: boolean) => Promise<void>;
+	specRefreshVersion: number;
 	refreshing: boolean;
 	setRun: (run: RunWithStats) => void;
 };
@@ -23,9 +24,13 @@ type RunProviderProps = {
 export function RunProvider({ projectId, runId, initialRun, children }: RunProviderProps) {
 	const [run, setRun] = useState<RunWithStats>(initialRun);
 	const [refreshing, setRefreshing] = useState(false);
+	const [specRefreshVersion, setSpecRefreshVersion] = useState(0);
 	const refreshPromiseRef = useRef<Promise<void> | null>(null);
 
-	const refreshRun = useCallback(() => {
+	const refreshRun = useCallback((manual = false) => {
+		// A manual retry must also re-fetch specs when the timestamp is unchanged.
+		if (manual) setSpecRefreshVersion(version => version + 1);
+
 		if (refreshPromiseRef.current) {
 			return refreshPromiseRef.current;
 		}
@@ -50,10 +55,11 @@ export function RunProvider({ projectId, runId, initialRun, children }: RunProvi
 		() => ({
 			run,
 			refreshRun,
+			specRefreshVersion,
 			refreshing,
 			setRun,
 		}),
-		[run, refreshRun, refreshing]
+		[run, refreshRun, refreshing, specRefreshVersion]
 	);
 
 	return <RunContext.Provider value={value}>{children}</RunContext.Provider>;

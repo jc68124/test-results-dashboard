@@ -106,6 +106,7 @@ export function createRunRoutes<TD1Binding extends string>() {
 		const calculatedPage = Math.min(parsedParams.data.page, totalPages);
 
 		const runs = await ctx.db.run.findMany({
+			omit: { failureMessage: true },
 			where: runWhere,
 			include: {
 				attributes: {

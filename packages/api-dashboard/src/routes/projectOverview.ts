@@ -78,6 +78,7 @@ export function createOverviewRoutes<TD1Binding extends string>() {
 				orderBy: {
 					startedAt: 'desc',
 				},
+				omit: { failureMessage: true },
 				include: {
 					attributes: {
 						orderBy: {
@@ -94,6 +95,7 @@ export function createOverviewRoutes<TD1Binding extends string>() {
 				orderBy: {
 					startedAt: 'desc',
 				},
+				omit: { failureMessage: true },
 				include: {
 					attributes: {
 						orderBy: {
