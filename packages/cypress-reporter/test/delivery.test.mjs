@@ -36,7 +36,7 @@ test('resends a missing start before reporting specs and closing the run', async
         if (events.length === 1) {
             throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
         }
-        return new Response(null, { status: 200 });
+        return Response.json({ ok: true });
     });
 
     const hooks = registerReporter();
@@ -73,7 +73,7 @@ test('reports later specs and finishes the run when a spec payload is rejected',
         const { event } = JSON.parse(body);
         const name = event.payload.spec?.name;
         events.push(name ?? event.type);
-        return new Response(null, { status: name === rejected.spec.name ? 413 : 200 });
+        return name === rejected.spec.name ? new Response(null, { status: 413 }) : Response.json({ ok: true });
     });
 
     const hooks = registerReporter();
@@ -125,3 +125,22 @@ test('aborts an in-flight request at the final flush deadline', async (t) => {
     assert.equal(requestSignal.aborted, true);
     assert.match(warn.mock.calls[0].arguments[0], /2 unsent events?.*Final flush timed out/);
 });
+
+for (const [name, response] of [
+    ['HTML', () => new Response('<html>Sign in</html>')],
+    ['invalid JSON', () => new Response('secret', { headers: { 'content-type': 'application/json' } })],
+    ['negative acknowledgement', () => Response.json({ ok: false })],
+    ['empty response', () => new Response(null, { status: 204 })],
+]) {
+    test(`does not acknowledge ${name} as successful delivery`, async t => {
+        const warn = t.mock.method(console, 'warn', () => {});
+        const fetch = t.mock.method(globalThis, 'fetch', async () => response());
+        const hooks = registerReporter();
+        hooks.get('before:run')(details);
+        hooks.get('after:spec')(spec.spec, spec);
+        await hooks.get('after:run')(run);
+        assert.equal(fetch.mock.callCount(), 1);
+        assert.match(warn.mock.calls[0].arguments[0], /3 unsent event.*Missing ingestion acknowledgement/);
+        assert.doesNotMatch(warn.mock.calls[0].arguments[0], /secret/);
+    });
+}

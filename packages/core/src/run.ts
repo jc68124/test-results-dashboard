@@ -58,8 +58,11 @@ const CommitMessageSchema = z
 	.max(4_096);
 
 
+// Run IDs are also used verbatim as dashboard URL segments.
+export const RunIdSchema = z.string().min(1).max(255).regex(/^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/);
+
 export const RunMetadataSchema = z.object({
-	id: z.string(),
+	id: RunIdSchema,
 	name: z.string().trim().min(1).max(120).optional(),
 	runner: RunnerNameSchema,
 	projectId: z.string(),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RunIdSchema } from '@jc68124/test-results-dashboard-core';
 import { FullSpecTestSchema } from './specTests.js';
 
 export const SpecResultFilter = {
@@ -33,7 +34,7 @@ export type Spec = z.infer<typeof SpecSchema>;
 
 export const GetProjectRunsSpecsSchema = z.object({
 	projectPublicId: z.uuid(),
-	runPublicId: z.uuid(),
+	runPublicId: RunIdSchema,
 	page: z.coerce.number().int().min(1).optional().default(1),
 	pageSize: z.coerce.number().int().min(1).max(25).optional().default(25),
 	result: SpecResultFilterSchema.optional().default(SpecResultFilter.All),

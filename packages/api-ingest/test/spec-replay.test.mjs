@@ -1,54 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { createDatabase } from './database.mjs';
 import { test } from 'node:test';
-import { replaceSpecTests, truncateErrorMessage } from '../dist/services/specTests.js';
+import { truncateErrorMessage } from '../dist/services/specTests.js';
 import { handleSpecFinish } from '../dist/events/handlers/specFinish.handler.js';
 
 test('replayed specs replace tests and keep titles and attempts associated across batches', async (t) => {
-    const db = new DatabaseSync(':memory:');
-    t.after(() => db.close());
-
-    const migrations = new URL('../../db/src/migrations/', import.meta.url);
-    const directories = readdirSync(migrations, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of directories) {
-        db.exec(readFileSync(new URL(`${entry.name}/migration.sql`, migrations), 'utf8'));
-    }
-    db.exec(`
-        INSERT INTO "Project" ("id", "publicId", "name", "updatedAt") VALUES (1, 'p', 'Project', CURRENT_TIMESTAMP);
-        INSERT INTO "Run" ("id", "publicId", "projectId", "framework", "frameworkVersion", "browser", "browserVersion", "os", "startedAt", "updatedAt")
-            VALUES (1, 'r', 1, 'cypress', '16', 'chrome', '1', 'linux', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-        INSERT INTO "Spec" ("id", "runId", "filename", "tests", "passed", "failed", "pending", "skipped", "duration", "startedAt", "endedAt")
-            VALUES (1, 1, 'login.cy.ts', 4, 1, 3, 0, 0, 100, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-    `);
-
-    const d1 = {
-        prepare(sql) {
-            return {
-                bind(...values) {
-                    // SQLite itself permits parameters larger than the deployed D1 limit.
-                    for (const value of values) {
-                        if (typeof value === 'string') {
-                            assert.ok(Buffer.byteLength(value) <= 2_000_000, 'D1 string limit exceeded');
-                        }
-                    }
-                    return () => db.prepare(sql).run(...values);
-                },
-            };
-        },
-        async batch(statements) {
-            db.exec('BEGIN');
-            try {
-                for (const statement of statements) statement();
-                db.exec('COMMIT');
-            } catch (error) {
-                db.exec('ROLLBACK');
-                throw error;
-            }
-        },
-    };
+    const { sql: db, ctx } = createDatabase(t);
 
     // Two large messages force the titles and attempts to be attached across JSON chunks.
     const message = 'é'.repeat(280_000);
@@ -82,8 +39,12 @@ test('replayed specs replace tests and keep titles and attempts associated acros
         },
     ];
 
-    await replaceSpecTests(d1, 1, tests);
-    await replaceSpecTests(d1, 1, tests);
+    const event = { payload: { runId: 'r', projectId: 'p', tests, spec: {
+        name: 'login.cy.ts', tests: 4, passes: 1, failures: 3, pending: 0, skipped: 0,
+        startedAt: '2026-12-01T12:00:00Z', endedAt: '2026-12-01T12:00:01Z',
+    } } };
+    await handleSpecFinish(ctx, event);
+    await handleSpecFinish(ctx, event);
 
     const rows = db.prepare(`
         SELECT t.status, t.duration, title.value AS name, a.status AS attempt, a.message IS NOT NULL AS hasError
@@ -143,36 +104,10 @@ test('preserves errors within the byte limit and truncates without splitting Uni
     assert.ok(truncateErrorMessage(truncated) === truncated, 'truncation is idempotent');
 });
 
-test('limits the spec summary error on both create and update before writing test rows', async () => {
+test('limits the spec summary error on both create and update before writing test rows', async (t) => {
     const oversized = 'é'.repeat(1_050_000);
     const expected = 'é'.repeat(Math.floor((errorLimit - Buffer.byteLength(marker)) / 2)) + marker;
-    let upserts = 0;
-    let batches = 0;
-    const ctx = {
-        db: {
-            run: {
-                findUnique: async () => ({ id: 1, status: 'running' }),
-                updateMany: async () => ({ count: 1 }),
-            },
-            spec: {
-                upsert: async ({ create, update }) => {
-                    assert.ok(create.message === expected, 'create message is truncated');
-                    assert.ok(update.message === expected, 'update message is truncated');
-                    upserts++;
-                    return { id: 1 };
-                },
-            },
-        },
-        d1: {
-            prepare: () => ({ bind: (...values) => {
-                for (const value of values) {
-                    if (typeof value === 'string') assert.ok(Buffer.byteLength(value) <= 2_000_000);
-                }
-                return {};
-            } }),
-            batch: async () => { batches++; },
-        },
-    };
+    const { sql, ctx } = createDatabase(t);
     const event = {
         type: 'spec:finish',
         payload: {
@@ -184,9 +119,34 @@ test('limits the spec summary error on both create and update before writing tes
             tests: [{ title: ['oversized'], status: 'failed', displayError: oversized, attempts: [{ state: 'failed' }] }],
         },
     };
-    await handleSpecFinish(ctx, event);
-    await handleSpecFinish(ctx, event);
-    assert.equal(upserts, 2);
-    assert.equal(batches, 2);
+    for (let delivery = 0; delivery < 2; delivery++) {
+        await handleSpecFinish(ctx, event);
+        assert.ok(sql.prepare('SELECT message FROM Spec').get().message === expected);
+    }
     assert.ok(event.payload.tests[0].displayError === oversized, 'source event is not mutated');
+});
+
+test('a failed replacement preserves the previous summary, message and details until retry', async t => {
+    const { sql, ctx } = createDatabase(t);
+    const payload = {
+        runId: 'r', projectId: 'p',
+        spec: { name: 'one', tests: 1, passes: 0, failures: 1, pending: 0, skipped: 0,
+            startedAt: '2026-12-01T12:00:00Z', endedAt: '2026-12-01T12:00:01Z' },
+        tests: [{ title: ['one'], status: 'failed', displayError: 'old error' }],
+    };
+    await handleSpecFinish(ctx, { payload });
+    sql.exec("CREATE TRIGGER fault BEFORE INSERT ON SpecTest BEGIN SELECT RAISE(ABORT, 'fault'); END");
+    const replay = { payload: {
+        ...payload, spec: { ...payload.spec, passes: 1, failures: 0 }, tests: [{ title: ['one'], status: 'passed' }],
+    } };
+    const read = () => Object.values(sql.prepare('SELECT s.status, s.message, t.status AS result FROM Spec s JOIN SpecTest t ON t.specId = s.id').get());
+    await assert.rejects(handleSpecFinish(ctx, replay), /fault/);
+    assert.deepEqual(read(), ['failed', 'old error', 'failed']);
+    sql.exec('DROP TRIGGER fault');
+    await handleSpecFinish(ctx, replay);
+    assert.deepEqual(read(), ['passed', null, 'passed']);
+    sql.exec("UPDATE Run SET status = 'cancelled'");
+    ctx.db.run.findUnique = async () => ({ id: 1, status: 'running' });
+    await handleSpecFinish(ctx, { payload });
+    assert.deepEqual(read(), ['passed', null, 'passed']);
 });

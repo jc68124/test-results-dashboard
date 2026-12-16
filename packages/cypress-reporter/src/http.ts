@@ -1,4 +1,4 @@
-import type { DashboardEvent } from '@jc68124/test-results-dashboard-core';
+import { IngestEventSuccessResponseSchema, type DashboardEvent } from '@jc68124/test-results-dashboard-core';
 import type { CypressReporterOptions } from './types.js';
 
 export class DeliveryHttpError extends Error {
@@ -31,11 +31,27 @@ export async function postEvent(
         signal,
     });
 
-    // The status is enough to decide delivery; there's no need to wait for the body.
-    void response.body?.cancel().catch(() => {});
-
     if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
         throw new DeliveryHttpError(response.status, parseRetryAfter(response.headers.get('retry-after')));
+    }
+
+    // A proxy login page can return 200 without ever reaching ingestion.
+    const invalidAck = 'Missing ingestion acknowledgement. Check the endpoint and gateway access';
+    if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error(invalidAck);
+    }
+
+    try {
+        const body: unknown = await response.json();
+        if (!IngestEventSuccessResponseSchema.safeParse(body).success) {
+            throw new Error(invalidAck);
+        }
+    } catch (error) {
+        // Avoid logging a response body that could contain sensitive information.
+        if (error instanceof SyntaxError) throw new Error(invalidAck);
+        throw error;
     }
 }
 

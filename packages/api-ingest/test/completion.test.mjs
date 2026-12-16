@@ -61,3 +61,22 @@ test('success requires at least one pass, no failure and a complete report', () 
     assert.equal(isSuccessfulRun('incomplete', { passed: 1, failed: 0 }), false);
     assert.equal(isSuccessfulRun('finished', { passed: 1, failed: 1 }), false);
 });
+
+test('a failed run start rolls back completely, retry creates exactly one run with attributes', async t => {
+    const { handleRunStart } = await import('../dist/events/handlers/runStart.handler.js');
+    const { sql, ctx } = createDatabase(t);
+    const event = { payload: { id: 'build-812', runner: 'cypress', projectId: 'p', attributes: [{ key: 'env', value: 'dev' }] } };
+    sql.exec("CREATE TRIGGER fault BEFORE INSERT ON RunAttribute BEGIN SELECT RAISE(ABORT, 'fault'); END");
+    await assert.rejects(handleRunStart(ctx, event), /fault/);
+    assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM Run WHERE publicId = 'build-812'").get().n, 0);
+    sql.exec('DROP TRIGGER fault');
+    await handleRunStart(ctx, event);
+    await handleRunStart(ctx, event);
+    assert.deepEqual(sql.prepare("SELECT value FROM RunAttribute JOIN Run ON Run.id = runId WHERE publicId = 'build-812'").all().map(Object.values), [['dev']]);
+});
+
+test('custom run IDs work as a single URL segment', async () => {
+    const { RunIdSchema } = await import('@jc68124/test-results-dashboard-core');
+    for (const id of ['build-812', 'ci_07.1', crypto.randomUUID()]) assert.equal(RunIdSchema.parse(id), id);
+    for (const id of ['', '..', 'a/b', 'a?b', 'a#b', '%2F']) assert.equal(RunIdSchema.safeParse(id).success, false);
+});

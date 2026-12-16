@@ -7,18 +7,23 @@ export function timestamp(value?: string): string {
 
 export const openRun = `"status" IN ('running', 'timedOut')`;
 
-// Execute before closing the run, in the same D1 batch. A concurrent cancellation
-// or duplicate finish must leave the original attributes alone.
-export function attributeWrites(d1: D1Database, runId: number, attributes: RunInfo['attributes']) {
+// Resolve the internal ID inside the batch so newly created runs and existing
+// runs use the same project and status guards.
+export function attributeWrites(
+	d1: D1Database,
+	publicId: string,
+	projectId: number,
+	attributes: RunInfo['attributes'],
+) {
 	if (attributes === undefined) return [];
 
+	const target = `SELECT id FROM "Run" WHERE publicId = ? AND projectId = ? AND ${openRun}`;
 	return [
-		d1.prepare(`DELETE FROM "RunAttribute" WHERE "runId" = ?
-			AND EXISTS (SELECT 1 FROM "Run" WHERE id = ? AND ${openRun})`).bind(runId, runId),
+		d1.prepare(`DELETE FROM "RunAttribute" WHERE "runId" IN (${target})`).bind(publicId, projectId),
 		d1.prepare(`INSERT INTO "RunAttribute" ("runId", "key", "value", "showOnRunList", "position")
-			SELECT ?, json_extract(value, '$.key'), json_extract(value, '$.value'),
+			SELECT r.id, json_extract(value, '$.key'), json_extract(value, '$.value'),
 				COALESCE(json_extract(value, '$.showOnRunList'), 0), key
-			FROM json_each(?) WHERE EXISTS (SELECT 1 FROM "Run" WHERE id = ? AND ${openRun})`)
-			.bind(runId, JSON.stringify(attributes), runId),
+			FROM (${target}) AS r CROSS JOIN json_each(?)`)
+			.bind(publicId, projectId, JSON.stringify(attributes)),
 	];
 }
