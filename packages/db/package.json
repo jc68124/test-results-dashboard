@@ -1,6 +1,6 @@
 {
   "name": "@jc68124/test-results-dashboard-db",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "license": "ISC",
   "type": "module",
   "main": "dist/client.js",
