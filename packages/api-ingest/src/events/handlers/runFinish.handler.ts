@@ -1,3 +1,4 @@
+import { runMetadataBindings } from './runMetadata.js';
 import {
 	isRunStatusTerminal,
 	RunStatus,
@@ -15,7 +16,7 @@ export async function handleRunFinish<TD1Binding extends string>(
 	const { db, d1 } = ctx;
 	const run = await db.run.findUnique({
 		where: { publicId: event.payload.runId, project: { publicId: event.payload.projectId } },
-		select: { id: true, status: true },
+		select: { id: true, projectId: true, status: true },
 	});
 
 	if (!run) throw new Error(`Run not found: ${event.payload.runId}`);
@@ -37,7 +38,7 @@ export async function handleRunFinish<TD1Binding extends string>(
 	// All writes recheck the status inside the batch in case cancellation won the race.
 	await d1.batch([
 		...summaryWrites(d1, run.id, specs),
-		...attributeWrites(d1, run.id, info.attributes),
+		...attributeWrites(d1, event.payload.runId, run.projectId, info.attributes),
 		d1.prepare(`
 			UPDATE "Run" SET
 				status = CASE WHEN (SELECT COUNT(*) FROM "Spec" WHERE runId = ?) <> ?
@@ -51,11 +52,7 @@ export async function handleRunFinish<TD1Binding extends string>(
 				startedAt = COALESCE(?, startedAt), endedAt = ?, lastActivityAt = ?, updatedAt = ?
 			WHERE id = ? AND ${openRun}
 		`).bind(
-			run.id, specs.length, run.id, info.name ?? null, info.branch ?? null,
-			info.commitSha ?? null, info.commitMessage ?? null, info.machineId ?? null,
-			info.shardId ?? null, info.group ?? null, info.parallel == null ? null : Number(info.parallel),
-			info.runner, info.runnerVersion ?? 'unknown', info.browserName ?? 'unknown',
-			info.browserVersion ?? 'unknown', [info.osName, info.osVersion].filter(Boolean).join(' ') || 'unknown',
+			run.id, specs.length, run.id, ...runMetadataBindings(info),
 			info.startedAt ? timestamp(info.startedAt) : null, info.endedAt ? timestamp(info.endedAt) : now,
 			now, now, run.id,
 		),

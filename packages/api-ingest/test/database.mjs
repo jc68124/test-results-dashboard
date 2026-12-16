@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -15,7 +16,12 @@ export function createDatabase(t) {
     `);
     const d1 = {
         prepare(query) {
-            return { bind: (...args) => () => sql.prepare(query).run(...args) };
+            return { bind(...args) {
+                for (const value of args) {
+                    if (typeof value === 'string') assert.ok(Buffer.byteLength(value) <= 2_000_000);
+                }
+                return () => sql.prepare(query).run(...args);
+            } };
         },
         batch(statements) {
             sql.exec('BEGIN');
@@ -30,7 +36,8 @@ export function createDatabase(t) {
         },
     };
     const db = {
-        run: { findUnique: async () => sql.prepare('SELECT id, status FROM Run WHERE id = 1').get() },
+        project: { findUnique: async () => ({ id: 1 }) },
+        run: { findUnique: async ({ where }) => sql.prepare('SELECT id, projectId, status FROM Run WHERE publicId = ?').get(where.publicId) },
     };
     return { sql, ctx: { d1, db } };
 }

@@ -1,3 +1,4 @@
+import { openRun } from './runWrites.js';
 import type { SpecFinishEvent } from '@jc68124/test-results-dashboard-core';
 
 const MAX_CHUNK_BYTES = 1_000_000;
@@ -23,20 +24,26 @@ export function truncateErrorMessage(message: string | undefined): string | unde
 	return message.slice(0, read) + TRUNCATION_MARKER;
 }
 
-export async function replaceSpecTests(d1: D1Database, specId: number, tests: SpecFinishEvent['payload']['tests']) {
-	// A retry can overlap a request whose response was lost. Keep the deletion and all
-	// inserts in one atomic D1 batch so two deliveries cannot interleave their test rows.
-	const batch = [d1.prepare('DELETE FROM "SpecTest" WHERE "specId" = ?').bind(specId)];
+export function specTestWrites(
+	d1: D1Database,
+	runId: number,
+	filename: string,
+	tests: SpecFinishEvent['payload']['tests'],
+) {
+	const target = `SELECT id FROM "Spec" WHERE runId = ? AND filename = ?
+		AND runId IN (SELECT id FROM "Run" WHERE id = ? AND ${openRun})`;
+	const keys = [runId, filename, runId];
+	const batch = [d1.prepare(`DELETE FROM "SpecTest" WHERE "specId" IN (${target})`).bind(...keys)];
 	let offset = 0;
 
 	for (const chunk of chunkTests(tests)) {
 		batch.push(d1.prepare(`
 			INSERT INTO "SpecTest" ("specId", "status", "duration", "message")
-			SELECT ?, json_extract(value, '$.status'), COALESCE(json_extract(value, '$.duration'), 0),
+			SELECT spec.id, json_extract(value, '$.status'), COALESCE(json_extract(value, '$.duration'), 0),
 				COALESCE(?, json_extract(value, '$.displayError'))
-			FROM json_each(?)
+			FROM (${target}) AS spec CROSS JOIN json_each(?)
 			ORDER BY key
-		`).bind(specId, chunk.displayError, chunk.json));
+		`).bind(chunk.displayError, ...keys, chunk.json));
 
 		// Test IDs are assigned in input order. Match the rows created for this chunk
 		// to the original arrays; the batch prevents any concurrent writes to this spec.
@@ -44,7 +51,7 @@ export async function replaceSpecTests(d1: D1Database, specId: number, tests: Sp
 			WITH test_rows AS (
 				SELECT id, ROW_NUMBER() OVER (ORDER BY id) - 1 AS position
 				FROM (
-					SELECT id FROM "SpecTest" WHERE "specId" = ? ORDER BY id LIMIT ? OFFSET ?
+					SELECT id FROM "SpecTest" WHERE "specId" IN (${target}) ORDER BY id LIMIT ? OFFSET ?
 				)
 			)
 		`;
@@ -56,7 +63,7 @@ export async function replaceSpecTests(d1: D1Database, specId: number, tests: Sp
 				FROM test_rows
 				JOIN json_each(?) AS test ON test.key = test_rows.position
 				JOIN json_each(test.value, '$.title') AS title
-			`).bind(specId, chunk.count, offset, chunk.json),
+			`).bind(...keys, chunk.count, offset, chunk.json),
 			d1.prepare(`${testRows}
 				INSERT INTO "SpecTestAttempt" ("specTestId", "status", "message")
 				SELECT test_rows.id,
@@ -67,12 +74,12 @@ export async function replaceSpecTests(d1: D1Database, specId: number, tests: Sp
 				JOIN json_each(?) AS test ON test.key = test_rows.position
 				JOIN json_each(test.value, '$.attempts') AS attempt
 				ORDER BY test_rows.position, attempt.key
-			`).bind(specId, chunk.count, offset, chunk.displayError, chunk.json),
+			`).bind(...keys, chunk.count, offset, chunk.displayError, chunk.json),
 		);
 		offset += chunk.count;
 	}
 
-	await d1.batch(batch);
+	return batch;
 }
 
 type TestChunk = {

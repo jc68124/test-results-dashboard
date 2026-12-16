@@ -1,5 +1,6 @@
 import { RunStatusSchema } from '@jc68124/test-results-dashboard-core';
 import { z } from 'zod';
+import { RunIdSchema } from '@jc68124/test-results-dashboard-core';
 import type { ApiSuccess, PaginatedApiMeta } from './response.js';
 
 export { canCancelRun, isSuccessfulRun, RunStatus, RunStatusSchema } from '@jc68124/test-results-dashboard-core';
@@ -86,7 +87,7 @@ export type GetProjectRuns = z.infer<typeof GetProjectRunsSchema>;
 
 export const GetProjectRunSchema = z.object({
 	projectPublicId: z.uuid(),
-	runPublicId: z.uuid(),
+	runPublicId: RunIdSchema,
 });
 
 export type GetProjectRun = z.infer<typeof GetProjectRunSchema>;
