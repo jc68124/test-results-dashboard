@@ -447,11 +447,13 @@ function getRunResultWhere(result: RunResultFilter) {
 					{ specs: { some: { failed: { gt: 0 } } } },
 				],
 			};
+		case RunResultFilter.Incomplete:
+			return { status: RunStatus.Incomplete };
 		case RunResultFilter.Passed:
 			return {
 				status: RunStatus.Finished,
 				specs: {
-					some: { tests: { gt: 0 } },
+					some: { passed: { gt: 0 } },
 					none: { failed: { gt: 0 } },
 				},
 			};

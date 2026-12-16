@@ -4,7 +4,7 @@ import type {
 	ProjectOverviewTrendPoint,
 	RunStats,
 } from '@jc68124/test-results-dashboard-api-types';
-import { GetProjectOverviewSchema, RunStatusSchema } from '@jc68124/test-results-dashboard-api-types';
+import { isSuccessfulRun, GetProjectOverviewSchema, RunStatusSchema } from '@jc68124/test-results-dashboard-api-types';
 import { Hono } from 'hono';
 import { NotFoundError } from '../services/errors';
 import type { HonoEnv } from '../types';
@@ -321,12 +321,6 @@ function withStats<T extends { id: number; status: string }>(run: T, statsByRunI
 
 function isCompletedRun(status: string): boolean {
 	return normalizeStatus(status) !== 'running';
-}
-
-function isSuccessfulRun(status: string, stats: RunStats): boolean {
-	const normalizedStatus = normalizeStatus(status);
-
-	return (normalizedStatus === 'finished' || normalizedStatus === 'passed') && stats.tests > 0 && stats.failed === 0;
 }
 
 function normalizeStatus(status: string): string {

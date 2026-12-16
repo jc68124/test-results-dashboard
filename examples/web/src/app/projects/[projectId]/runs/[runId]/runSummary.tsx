@@ -104,6 +104,12 @@ export default function RunSummary() {
 					))}
 				</div>
 
+				{run.status === 'incomplete' && (
+					<p role="status" className="mt-4 text-sm text-amber-700 dark:text-amber-300">
+						The reported specs differ from the final run summary. Some test details may be missing.
+					</p>
+				)}
+
 				{isUsefulValue(run.commitMessage) && (
 					<div className="mt-4 border-t border-zinc-950/10 pt-4 dark:border-white/10">
 						<div className="text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">

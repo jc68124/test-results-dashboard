@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const RunStatus = {
 	Running: 'running',
 	Finished: 'finished',
+	Incomplete: 'incomplete',
 	Failed: 'failed',
 	TimedOut: 'timedOut',
 	Interrupted: 'interrupted',
@@ -21,11 +22,8 @@ export function canCancelRun(status: RunStatus): boolean {
 	return status === RunStatus.Running || status === RunStatus.TimedOut;
 }
 
-export function isRunClosedToIngestion(
-	status: RunStatus,
-): boolean {
-	return (
-		status === RunStatus.Cancelled ||
-		status === RunStatus.Interrupted
-	);
+export const isRunClosedToIngestion = isRunStatusTerminal;
+
+export function isSuccessfulRun(status: string, stats: { passed: number; failed: number }): boolean {
+	return status === RunStatus.Finished && stats.passed > 0 && stats.failed === 0;
 }

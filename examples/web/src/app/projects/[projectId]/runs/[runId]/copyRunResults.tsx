@@ -277,6 +277,7 @@ function formatPlainText(
     for (const spec of includedSpecs) {
         const result = spec.failed > 0 || spec.status === 'failed'
             ? 'FAIL'
+            : spec.status === 'incomplete' ? 'INCOMPLETE'
             : spec.pending > 0 || spec.skipped > 0
                 ? 'PARTIAL'
                 : 'PASS';
