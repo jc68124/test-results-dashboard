@@ -1,4 +1,5 @@
 import {
+	isSuccessfulRun,
 	RunResultFilter,
 	RunResultFilterSchema,
 	type RunWithStats,
@@ -11,7 +12,7 @@ import {
 	XCircleIcon,
 } from '@heroicons/react/20/solid';
 
-export type RunDisplayStatus = 'passed' | 'failed' | 'running' | 'timedOut' | 'interrupted' | 'cancelled' | 'finished';
+export type RunDisplayStatus = 'passed' | 'failed' | 'running' | 'timedOut' | 'interrupted' | 'cancelled' | 'finished' | 'incomplete';
 
 export type RunBadgeColour = 'blue' | 'green' | 'red' | 'amber' | 'orange' | 'zinc';
 
@@ -34,6 +35,7 @@ export const RUN_RESULT_FILTER_OPTIONS = [
 	{ value: RunResultFilter.TimedOut, label: 'Timed out' },
 	{ value: RunResultFilter.Interrupted, label: 'Interrupted' },
 	{ value: RunResultFilter.Cancelled, label: 'Cancelled' },
+	{ value: RunResultFilter.Incomplete, label: 'Incomplete reporting' },
 	{ value: RunResultFilter.NoResults, label: 'Finished without results' },
 ] as const;
 
@@ -81,6 +83,13 @@ const STATUS_PRESENTATION: Record<RunDisplayStatus, RunStatusPresentation> = {
 		iconColour: 'text-zinc-500 dark:text-zinc-400',
 		Icon: StopCircleIcon,
 	},
+	incomplete: {
+		label: 'Incomplete reporting',
+		badgeColour: 'amber',
+		accentColour: 'bg-amber-500',
+		iconColour: 'text-amber-500 dark:text-amber-400',
+		Icon: ExclamationTriangleIcon,
+	},
 	finished: {
 		label: 'Finished',
 		badgeColour: 'zinc',
@@ -109,6 +118,10 @@ export function getRunDisplayStatus(run: Pick<RunWithStats, 'status' | 'stats'>)
 		return 'cancelled';
 	}
 
+	if (status === 'incomplete') {
+		return 'incomplete';
+	}
+
 	if (status === 'failed' || run.stats.failed > 0) {
 		return 'failed';
 	}
@@ -117,7 +130,7 @@ export function getRunDisplayStatus(run: Pick<RunWithStats, 'status' | 'stats'>)
 		return 'finished';
 	}
 
-	if (status === 'finished' || status === 'passed') {
+	if (isSuccessfulRun(status, run.stats) || status === 'passed') {
 		return 'passed';
 	}
 

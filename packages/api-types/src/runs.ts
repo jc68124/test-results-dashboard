@@ -2,7 +2,7 @@ import { RunStatusSchema } from '@jc68124/test-results-dashboard-core';
 import { z } from 'zod';
 import type { ApiSuccess, PaginatedApiMeta } from './response.js';
 
-export { canCancelRun, RunStatus, RunStatusSchema } from '@jc68124/test-results-dashboard-core';
+export { canCancelRun, isSuccessfulRun, RunStatus, RunStatusSchema } from '@jc68124/test-results-dashboard-core';
 
 export const RunAttributeKeySchema = z.string().trim().min(1).max(50);
 
@@ -17,6 +17,7 @@ export const RunResultFilter = {
 	Interrupted: 'interrupted',
 	Cancelled: 'cancelled',
 	NoResults: 'noResults',
+	Incomplete: 'incomplete',
 } as const;
 
 export type RunResultFilter = (typeof RunResultFilter)[keyof typeof RunResultFilter];

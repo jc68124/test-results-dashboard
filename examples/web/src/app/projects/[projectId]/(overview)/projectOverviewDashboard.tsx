@@ -73,7 +73,7 @@ function SummaryCards({ overview }: { overview: ProjectOverview }) {
 		{
 			label: 'Successful runs',
 			value: `${numberFormatter.format(summary.successfulRuns)} / ${numberFormatter.format(summary.completedRuns)}`,
-			description: 'Completed runs with tests and no failures',
+			description: 'Completed runs with at least one pass and no failures',
 		},
 		{
 			label: 'Tests executed',

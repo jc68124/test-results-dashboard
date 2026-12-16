@@ -74,7 +74,9 @@ export function SpecCard({ spec }: SpecCardProps) {
 					<DisclosurePanel className="border-t border-zinc-950/10 dark:border-white/10">
 						{spec.specTests.length === 0 ? (
 							<div className="px-6 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-								No tests were recorded for this spec.
+								{spec.status === 'incomplete'
+									? 'Only the final spec summary was received. Test details are unavailable.'
+									: 'No tests were recorded for this spec.'}
 							</div>
 						) : (
 							<div className="divide-y divide-zinc-950/5 dark:divide-white/5">
@@ -225,6 +227,7 @@ function StatusIcon({ status, className }: { status: string; className?: string 
 			return <XCircleIcon className={clsx(className, 'text-red-600 dark:text-red-400')} aria-label="Failed" />;
 
 		case 'pending':
+		case 'incomplete':
 		case 'partial':
 		case 'running':
 			return (
@@ -269,6 +272,7 @@ function StatusBadge({ status }: { status: string }) {
 			case 'timedOut':
 				return 'red';
 			case 'pending':
+			case 'incomplete':
 			case 'partial':
 			case 'running':
 				return 'amber';
