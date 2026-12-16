@@ -1,5 +1,14 @@
 # @jc68124/test-results-dashboard-cypress-reporter
 
+## 0.0.4
+
+### Patch Changes
+
+- 08117ce: Write run starts and spec results atomically, require a JSON delivery acknowledgement and support URL-safe custom run IDs across APIs.
+- Updated dependencies [a8e1452]
+- Updated dependencies [08117ce]
+  - @jc68124/test-results-dashboard-core@0.0.3
+
 ## 0.0.3
 
 ### Patch Changes
