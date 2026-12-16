@@ -26,7 +26,12 @@ export async function handleRunFinish<TD1Binding extends string>(
 		const now = new Date();
 		await db.run.updateMany({
 			where: { id: run.id, status: { in: [RunStatus.Running, RunStatus.TimedOut] } },
-			data: { status: RunStatus.Failed, endedAt: now, lastActivityAt: now },
+			data: {
+				status: RunStatus.Failed,
+				failureMessage: event.payload.message.slice(0, 4096),
+				endedAt: now,
+				lastActivityAt: now,
+			},
 		});
 		return;
 	}

@@ -19,13 +19,14 @@ import { useEffect, useRef, useState } from 'react';
 export default function SpecsList() {
 	const searchParams = useSearchParams();
 	const { project } = useProject();
-	const { run } = useRun();
+	const { run, specRefreshVersion } = useRun();
 	const runUpdatedAt = run.updatedAt.getTime();
 	const { addToast } = useToast();
 	const requestedPage = Number.parseInt(searchParams.get('page') ?? '1', 10);
 	const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 	const selectedResult = parseSpecResultFilter(searchParams.get('result'));
 	const requestKey = JSON.stringify([project.publicId, run.publicId, page, selectedResult]);
+	const [loadFailed, setLoadFailed] = useState(false);
 	const [specs, setSpecs] = useState<FullSpec[]>([]);
 	const [loadedRequestKey, setLoadedRequestKey] = useState<string>();
 	const loadedRequestKeyRef = useRef<string | undefined>(undefined);
@@ -47,6 +48,7 @@ export default function SpecsList() {
 					return;
 				}
 
+				setLoadFailed(false);
 				setSpecs(response.data);
 				setPagination(response.meta.pagination);
 				loadedRequestKeyRef.current = requestKey;
@@ -57,6 +59,7 @@ export default function SpecsList() {
 					return;
 				}
 
+				setLoadFailed(true);
 				addToast('Failed to fetch specs', error instanceof Error ? error.message : 'Unknown error', 'error');
 
 				if (!isBackgroundRefresh) {
@@ -76,14 +79,19 @@ export default function SpecsList() {
 		return () => {
 			cancelled = true;
 		};
-	}, [addToast, page, project.publicId, requestKey, run.publicId, runUpdatedAt, selectedResult]);
+	}, [addToast, page, project.publicId, requestKey, run.publicId, runUpdatedAt, selectedResult, specRefreshVersion]);
 
 	return (
 		<>
 			<div className="space-y-4">
+				{!loading && loadFailed && (
+					<p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+						Could not load the latest specs. Select Refresh to retry.
+					</p>
+				)}
 				{loading ? (
 					<SpecsLoadingState />
-				) : specs.length === 0 ? (
+				) : specs.length === 0 && !loadFailed ? (
 					<div className="rounded-xl border border-dashed border-zinc-950/10 px-6 py-12 text-center text-sm text-zinc-500 dark:border-white/10 dark:text-zinc-400">
 						{selectedResult === SpecResultFilter.All
 							? 'No specs have been recorded for this run.'

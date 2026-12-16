@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { HonoEnv } from '../types';
 import {
 	FullSpec,
+	type SpecSummary,
 	GetProjectRunsSpecsSchema,
 	type PaginatedApiSuccess,
 	SpecResultFilter,
@@ -24,6 +25,7 @@ export function createSpecRoutes<
         const parsedParams = GetProjectRunsSpecsSchema.safeParse({
 			projectPublicId,
 			runPublicId,
+			view: c.req.query('view'),
 			page,
 			pageSize,
 			result,
@@ -79,14 +81,28 @@ export function createSpecRoutes<
             totalPages,
         );
 
-        const specs = await ctx.db.spec.findMany({
+        const query = {
             where: specWhere,
-            orderBy: {
-                startedAt: 'asc',
-            },
+            orderBy: [{ startedAt: 'asc' as const }, { id: 'asc' as const }],
             skip: (calculatedPage - 1) * parsedParams.data.pageSize,
             take: parsedParams.data.pageSize,
-        });
+        };
+
+        if (parsedParams.data.view === 'summary') {
+            const data = await ctx.db.spec.findMany({ ...query, omit: { message: true } });
+            return c.json<PaginatedApiSuccess<SpecSummary[]>>({
+                success: true,
+                data,
+                meta: {
+                    pagination: {
+                        page: calculatedPage, pageSize: parsedParams.data.pageSize,
+                        total: totalSpecs, totalPages,
+                    },
+                },
+            });
+        }
+
+        const specs = await ctx.db.spec.findMany(query);
 
         const specIds = specs.map((spec) => spec.id);
 

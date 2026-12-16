@@ -15,7 +15,7 @@ import { useProject } from '@/contexts/projectContext';
 import { useRun } from '@/contexts/runContext';
 import { useToast } from '@/contexts/toastContext';
 import { getProjectRun } from '@/lib/api/runs';
-import { getRunSpecs } from '@/lib/api/specs';
+import { getSpecSummaries } from '@/lib/api/specs';
 import {
     formatDuration,
     formatRunName,
@@ -23,7 +23,7 @@ import {
     getRunStatusPresentation,
 } from '@/lib/runPresentation';
 import type {
-    FullSpec,
+    SpecSummary,
     RunWithStats,
 } from '@jc68124/test-results-dashboard-api-types';
 import { ClipboardDocumentIcon } from '@heroicons/react/20/solid';
@@ -37,7 +37,7 @@ type ResultFormat = 'plainText';
 type ResultSnapshot = {
     projectName: string;
     run: RunWithStats;
-    specs: FullSpec[];
+    specs: SpecSummary[];
     url: string;
     capturedAt: Date;
 };
@@ -71,7 +71,7 @@ export default function CopyRunResults() {
                 project.publicId,
                 run.publicId
             );
-            const specs: FullSpec[] = [];
+            const specs: SpecSummary[] = [];
 
             if (content !== 'summary') {
                 let page = 1;
@@ -81,11 +81,11 @@ export default function CopyRunResults() {
                         return;
                     }
 
-                    const result = await getRunSpecs(
+                    const result = await getSpecSummaries(
                         project.publicId,
                         run.publicId,
                         page,
-                        25
+                        content === 'failed'
                     );
 
                     specs.push(...result.data);

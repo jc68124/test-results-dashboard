@@ -32,9 +32,13 @@ export const SpecSchema = z.object({
 
 export type Spec = z.infer<typeof SpecSchema>;
 
+export const SpecSummarySchema = SpecSchema.omit({ message: true });
+export type SpecSummary = z.infer<typeof SpecSummarySchema>;
+
 export const GetProjectRunsSpecsSchema = z.object({
 	projectPublicId: z.uuid(),
 	runPublicId: RunIdSchema,
+	view: z.enum(['full', 'summary']).default('full'),
 	page: z.coerce.number().int().min(1).optional().default(1),
 	pageSize: z.coerce.number().int().min(1).max(25).optional().default(25),
 	result: SpecResultFilterSchema.optional().default(SpecResultFilter.All),

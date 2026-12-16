@@ -11,7 +11,7 @@ export default function RunRefreshButton() {
 
 	async function handleRefresh() {
 		try {
-			await refreshRun();
+			await refreshRun(true);
 		} catch (error) {
 			addToast('Failed to refresh run', error instanceof Error ? error.message : 'Unknown error', 'error');
 		}

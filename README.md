@@ -36,6 +36,15 @@ done
 
 Resolve any errors before continuing. This command does not track applied migrations; on an existing database, apply only pending files. Deployment does not apply migrations automatically.
 
+### Upgrade an existing D1 database
+
+Pause ingestion and back up the database first. Check the applied schema before choosing pending migrations.
+
+- If `Run.lastActivityAt` already exists, skip both last-activity scripts.
+- If the database is at `20260728123431_create_indexes` and contains results, use [the populated database upgrade](packages/db/upgrades/last-activity-populated.sql) **in place of** `20260819085928_create_run_last_activity/migration.sql`. The historical migration drops a parent table and can cascade through saved results on D1. The replacement rebuilds the dependent tables together and needs space for a second copy. Test on a copy first. Apply the file as one transaction, check counts for Run, Spec, SpecTest and SpecTestAttempt, and run `PRAGMA foreign_key_check` before continuing in timestamp order.
+- If upgrading from the previous release with `lastActivityAt` and all earlier migrations already applied, apply only `20261216090000_add_run_failure_message` before deploying the updated Workers. This adds a nullable column for up to 4,096 characters of runner diagnostics. Keep access to the management API and dashboard restricted.
+- The upgrade preserves existing data. Recover any previously deleted results from a backup.
+
 ### Run locally
 
 Start each application in a separate terminal from the repository root:

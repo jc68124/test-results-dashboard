@@ -104,6 +104,13 @@ export default function RunSummary() {
 					))}
 				</div>
 
+				{run.failureMessage && (
+					<div className="mt-4 rounded-lg bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">
+						<div className="font-semibold">Runner failure</div>
+						<pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap wrap-anywhere">{run.failureMessage}</pre>
+					</div>
+				)}
+
 				{run.status === 'incomplete' && (
 					<p role="status" className="mt-4 text-sm text-amber-700 dark:text-amber-300">
 						The reported specs differ from the final run summary. Some test details may be missing.
